@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spell it — тренажёр произношения букв</title>
+<style>
+  :root {
+    --bg: #f6f5f1;
+    --card: #ffffff;
+    --ink: #1c1b19;
+    --muted: #8b877f;
+    --line: #e6e3dc;
+    --accent: #2f5bea;
+    --ok: #1f9d55;
+    --ok-bg: #e7f6ed;
+    --bad: #d6453d;
+    --bad-bg: #fbeceb;
+    --played: #eef2fd;
+    --radius: 18px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413;
+      --card: #1e1e1c;
+      --ink: #f1efe9;
+      --muted: #8f8b83;
+      --line: #2e2d2a;
+      --accent: #7b9cff;
+      --ok: #4cc281;
+      --ok-bg: #18301f;
+      --bad: #ff7a72;
+      --bad-bg: #3a1d1b;
+      --played: #1f2740;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: ui-sans-serif, -apple-system, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 28px;
+  }
+  .logo { font-weight: 650; letter-spacing: -0.02em; font-size: 18px; }
+  .logo span { color: var(--muted); font-weight: 400; }
+  .controls { display: flex; gap: 8px; align-items: center; }
+  .seg {
+    display: inline-flex; background: var(--card); border: 1px solid var(--line);
+    border-radius: 999px; padding: 3px;
+  }
+  .seg button {
+    padding: 6px 12px; border-radius: 999px; font-size: 13px; color: var(--muted);
+  }
+  .seg button.on { background: var(--ink); color: var(--bg); }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center;
+    background: var(--card); border: 1px solid var(--line); font-size: 15px;
+  }
+
+  main {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; gap: 36px;
+  }
+  .hint { color: var(--muted); font-size: 15px; text-align: center; min-height: 1.4em; }
+
+  .word { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 960px; }
+  .tile {
+    position: relative;
+    width: clamp(52px, 9vw, 92px); height: clamp(64px, 11vw, 112px);
+    border-radius: var(--radius);
+    background: var(--card); border: 1.5px solid var(--line);
+    font-size: clamp(32px, 6vw, 60px); font-weight: 560; letter-spacing: -0.02em;
+    display: grid; place-items: center;
+    transition: transform .12s ease, background .2s, border-color .2s, box-shadow .2s;
+    user-select: none;
+  }
+  .tile:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.06); }
+  .tile:active { transform: translateY(0) scale(.97); }
+  .tile.active { border-color: var(--accent); background: var(--played); }
+  .tile.ok { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+  .tile.bad { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
+  .tile.speaking::after {
+    content: ""; position: absolute; inset: -6px; border-radius: calc(var(--radius) + 6px);
+    border: 2px solid var(--accent); opacity: .5; animation: pulse 0.8s ease-out;
+  }
+  @keyframes pulse { from { transform: scale(.95); opacity: .7; } to { transform: scale(1.06); opacity: 0; } }
+
+  .grade {
+    display: flex; gap: 14px; align-items: center; min-height: 64px;
+    opacity: 0; transform: translateY(6px); pointer-events: none;
+    transition: opacity .18s, transform .18s;
+  }
+  .grade.show { opacity: 1; transform: none; pointer-events: auto; }
+  .grade .q { color: var(--muted); font-size: 14px; margin-right: 6px; }
+  .grade .q b { color: var(--ink); font-size: 18px; }
+  .gbtn {
+    height: 56px; min-width: 120px; padding: 0 20px; border-radius: 999px;
+    background: var(--card); border: 1.5px solid var(--line); font-size: 16px;
+    display: inline-flex; align-items: center; gap: 10px; justify-content: center;
+    transition: border-color .15s, background .15s;
+  }
+  .gbtn.yes:hover { border-color: var(--ok); background: var(--ok-bg); }
+  .gbtn.no:hover { border-color: var(--bad); background: var(--bad-bg); }
+  kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px;
+  }
+
+  .next {
+    height: 56px; padding: 0 28px; border-radius: 999px;
+    background: var(--ink); color: var(--bg); font-size: 16px; font-weight: 550;
+    display: inline-flex; align-items: center; gap: 12px;
+    transition: transform .12s, opacity .2s;
+  }
+  .next:hover { transform: translateY(-1px); }
+  .next kbd { color: var(--bg); border-color: color-mix(in srgb, var(--bg) 35%, transparent); opacity: .8; }
+
+  footer {
+    display: flex; justify-content: center; gap: 22px; padding: 18px; color: var(--muted); font-size: 13px;
+  }
+  footer b { color: var(--ink); font-weight: 600; }
+
+  /* stats drawer */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .scrim.show { opacity: 1; pointer-events: auto; }
+  aside {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100vw);
+    background: var(--bg); border-left: 1px solid var(--line);
+    transform: translateX(100%); transition: transform .25s ease;
+    padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px;
+  }
+  aside.show { transform: none; }
+  aside h2 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+  aside p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .cell {
+    aspect-ratio: 1; border-radius: 12px; background: var(--card); border: 1px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .cell .l { font-size: 20px; font-weight: 600; }
+  .cell .s { font-size: 10px; color: var(--muted); }
+  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .reset { align-self: flex-start; color: var(--bad); font-size: 13px; padding: 0; }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+
+  @media (max-width: 560px) {
+    header { padding: 16px; }
+    .logo span { display: none; }
+    kbd { display: none; }
+    .gbtn { min-width: 0; flex: 1; }
+    .grade { width: 100%; flex-wrap: wrap; justify-content: center; }
+    .grade .q { width: 100%; text-align: center; margin: 0 0 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Spell it <span>· произношение букв</span></div>
+  <div class="controls">
+    <div class="seg" id="lenSeg" title="Длина слов">
+      <button data-len="short">3–4</button>
+      <button data-len="mid">5–6</button>
+      <button data-len="long">7+</button>
+      <button data-len="all">все</button>
+    </div>
+    <button class="icon-btn" id="statsBtn" title="Статистика по буквам">▦</button>
+  </div>
+</header>
+
+<main>
+  <div class="hint" id="hint">Произнесите слово по буквам. Нажмите на букву, чтобы проверить себя.</div>
+  <div class="word" id="word"></div>
+  <div class="grade" id="grade">
+    <span class="q">Вы правильно назвали <b id="gradeLetter">A</b>?</span>
+    <button class="gbtn yes" id="yesBtn">✅ Да <kbd>1</kbd></button>
+    <button class="gbtn no" id="noBtn">❌ Нет <kbd>2</kbd></button>
+  </div>
+  <button class="next" id="nextBtn">Следующее слово <kbd>Enter</kbd></button>
+</main>
+
+<footer>
+  <div>Слов сегодня: <b id="statWords">0</b></div>
+  <div>Точность: <b id="statAcc">—</b></div>
+  <div>Слабые буквы: <b id="statWeak">—</b></div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<aside id="stats">
+  <div class="row">
+    <h2>Буквы</h2>
+    <button class="icon-btn" id="closeStats">✕</button>
+  </div>
+  <p>Каждая буква лежит в одной из 5 «коробок» (система Лейтнера). Ошибка возвращает букву в коробку 1 — такие буквы встречаются в словах заметно чаще. Каждый верный ответ переносит её на коробку выше.</p>
+  <div class="legend" id="legend"></div>
+  <div class="grid" id="grid"></div>
+  <button class="reset" id="resetBtn">Сбросить прогресс</button>
+</aside>
+
+<script>
+/* ---------------- Words ---------------- */
+const WORDS = `
+cat dog sun map bed cup hat pen box fox egg bus car key toy jam zip web van yes
+fish milk cake book tree door ship frog lamp hand rain snow star moon ring king
+bird wolf duck goat bear lion kite nose face hair foot knee girl baby city park
+road farm rock sand wind fire gold blue pink gray dark warm cold fast slow quiz
+jump swim read sing play cook walk talk word home rose leaf corn rice soup meat
+apple bread chair table house water juice lemon mango grape pizza candy honey
+tiger zebra horse sheep mouse snake whale shark eagle robot train plane truck
+river ocean beach cloud storm earth world green white black brown happy funny
+quick quiet sweet smart brave young light night heart smile laugh dream dance
+music piano guitar drum movie story paper pencil letter school class teacher
+student friend family mother father sister brother cousin uncle aunty
+garden forest island valley desert jungle bridge castle tower palace window
+kitchen bedroom bathroom garage street market museum library hospital airport
+orange purple yellow silver golden violet banana cherry peach melon tomato
+potato carrot onion pepper butter cheese cookie muffin waffle yogurt coffee
+rabbit monkey donkey turkey parrot penguin dolphin octopus giraffe kangaroo
+turtle spider beetle butterfly dragon unicorn monster wizard pirate knight
+jacket sweater scarf glove boots shirt dress skirt socks pocket button zipper
+planet rocket comet galaxy summer winter spring autumn sunday monday friday
+january october number circle square triangle puzzle hockey soccer tennis
+basket bottle bucket candle mirror pillow blanket carpet ladder hammer needle
+camera laptop phone screen mobile tablet button battery engine wheel driver
+doctor farmer singer painter dancer writer pilot sailor baker police nurse
+money price shop sale gift party holiday travel ticket hotel window office
+happy angry tired hungry thirsty sleepy lucky clever gentle honest polite
+always never often maybe today later early again under above behind between
+answer question problem example picture minute second moment season weather
+animal people person woman child children number object reason result system
+better bigger small large tiny giant short tall long wide narrow heavy empty
+simple strong weak rich poor clean dirty fresh sharp soft hard loud noisy
+alphabet language english grammar spelling vowel sound voice speak listen
+write think learn teach study practice lesson homework notebook eraser ruler
+queen quilt quack quest quote equal liquid squirrel aquarium question unique
+jelly jeans joke judge juice jungle jacket journey justice jewel jigsaw
+zoo zero zone zigzag lazy pizza puzzle frozen buzz fuzzy dozen breeze crazy
+yacht yawn yard yell yolk young youth yummy yellow yesterday
+xylophone taxi relax wax mix six fix next text extra exit oxygen boxer
+vase vest view visit voice vote violin village volcano vacation velvet
+wagon wall wash watch wave wing wink wish wonder woods worm wrist
+gym gem giant ginger giraffe germ magic page orange energy gentle
+hope honey hobby hiking hollow hungry husband harbor helmet history
+kettle kiwi kitten koala keyboard kingdom kidney kitchen knock knife
+nest nail name nap nature navy neck nephew nickel noble noodle north
+oak oat oil olive omelet onion opera orbit oval owner oyster
+quiet quarter quality quantity quarrel quartz queue quicksand
+umbrella uniform universe upstairs useful usual ugly unlock unit upon
+image idea iron ice igloo insect invite island ivory icicle
+echo eagle earn east edge elbow eleven elephant empty enemy engine envelope
+banana balloon basket beauty bicycle blossom bubble buffalo burger
+cactus camel canyon captain carpet cereal chalk cheetah chicken chimney
+desk diamond dinosaur dinner dragonfly drawer dryer duckling
+fairy feather fence festival finger flower forest fountain freedom frost
+lantern laughter leopard lettuce lizard lobster lollipop luggage lunch
+magnet marble meadow melody mitten mushroom mystery napkin necklace noodle
+pancake panda parcel peacock pebble pepper picnic pigeon pumpkin puppy
+raccoon rainbow raisin reindeer ribbon riddle rooster rubber
+sandwich saucer scissors seagull shadow shelter skate snail spoon sugar
+tadpole teapot thunder tickle tomato tornado toucan trumpet tulip tunnel
+vanilla vulture walnut walrus whisper whistle window wizard woodpecker
+`.trim().split(/\s+/);
+const WORD_LIST = [...new Set(WORDS.map(w => w.toLowerCase()).filter(w => /^[a-z]{3,}$/.test(w)))];
+
+/* ---------------- State ---------------- */
+const LS_KEY = 'spellit.v1';
+const ALPHA = 'abcdefghijklmnopqrstuvwxyz'.split('');
+// Leitner box → weight. Box 0 = "проблемная".
+const BOX_WEIGHT = [8, 4, 2, 1, 0.5];
+const NEW_BOX = 2;
+
+function freshState() {
+  const letters = {};
+  ALPHA.forEach(l => letters[l] = { box: NEW_BOX, ok: 0, bad: 0 });
+  return { letters, len: 'all', recent: [], day: today(), wordsToday: 0, okToday: 0, badToday: 0 };
+}
+function today() { return new Date().toISOString().slice(0, 10); }
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_KEY));
+    if (!s || !s.letters) return freshState();
+    if (s.day !== today()) Object.assign(s, { day: today(), wordsToday: 0, okToday: 0, badToday: 0 });
+    return s;
+  } catch { return freshState(); }
+}
+let S = load();
+const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch {} };
+
+/* ---------------- Word picking ---------------- */
+function lenOk(w) {
+  const n = w.length;
+  return S.len === 'all' || (S.len === 'short' && n <= 4) || (S.len === 'mid' && n >= 5 && n <= 6) || (S.len === 'long' && n >= 7);
+}
+function wordScore(w) {
+  // sum of weights over unique letters, normalized so long words don't always win
+  const uniq = [...new Set(w)];
+  const sum = uniq.reduce((a, l) => a + BOX_WEIGHT[S.letters[l].box], 0);
+  return sum / Math.sqrt(uniq.length);
+}
+function pickWord() {
+  const recent = new Set(S.recent);
+  let pool = WORD_LIST.filter(w => lenOk(w) && !recent.has(w));
+  if (!pool.length) pool = WORD_LIST.filter(lenOk);
+  // sample candidates, then roulette-wheel by score^2 (sharpens preference for weak letters)
+  const cands = [];
+  for (let i = 0; i < Math.min(40, pool.length); i++) cands.push(pool[Math.floor(Math.random() * pool.length)]);
+  const weights = cands.map(w => wordScore(w) ** 2);
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < cands.length; i++) { r -= weights[i]; if (r <= 0) return cands[i]; }
+  return cands[cands.length - 1];
+}
+
+/* ---------------- Audio ---------------- */
+// Recordings in audio/a.mp3 … audio/z.mp3: American English (TOEFL), Kokoro voice af_heart,
+// generated by tools/generate_audio.py. Browser speech is only a fallback if a file won't play.
+const AUDIO = Object.fromEntries(ALPHA.map(l => {
+  const a = new Audio(`audio/${l}.mp3`); a.preload = 'auto'; return [l, a];
+}));
+let playing = null;
+const LETTER_NAMES = {
+  a: 'ay', b: 'bee', c: 'see', d: 'dee', e: 'ee', f: 'eff', g: 'gee', h: 'aitch', i: 'eye',
+  j: 'jay', k: 'kay', l: 'el', m: 'em', n: 'en', o: 'oh', p: 'pee', q: 'cue', r: 'are',
+  s: 'ess', t: 'tee', u: 'you', v: 'vee', w: 'double you', x: 'ex', y: 'why', z: 'zee'
+};
+function speakFallback(l) {
+  if (!('speechSynthesis' in window)) { hint.textContent = 'Не удалось воспроизвести звук.'; return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(LETTER_NAMES[l]);
+  u.lang = 'en-US'; u.rate = 0.8;
+  speechSynthesis.speak(u);
+}
+function speakLetter(l) {
+  if (playing) { playing.pause(); playing.currentTime = 0; }
+  const a = AUDIO[l]; playing = a;
+  a.currentTime = 0;
+  a.play().catch(() => speakFallback(l));
+}
+
+/* ---------------- UI ---------------- */
+const $ = id => document.getElementById(id);
+const wordEl = $('word'), gradeEl = $('grade'), hint = $('hint');
+let current = '', tiles = [], activeIdx = -1;
+
+function newWord() {
+  current = pickWord();
+  S.recent = [current, ...S.recent].slice(0, 60);
+  activeIdx = -1;
+  wordEl.innerHTML = '';
+  tiles = [...current].map((l, i) => {
+    const b = document.createElement('button');
+    b.className = 'tile'; b.textContent = l.toUpperCase(); b.dataset.state = '';
+    b.setAttribute('aria-label', 'Буква ' + l.toUpperCase());
+    b.onclick = () => onTile(i);
+    wordEl.appendChild(b);
+    return b;
+  });
+  hideGrade();
+  hint.textContent = 'Произнесите слово по буквам. Нажмите на букву, чтобы проверить себя.';
+  save();
+}
+
+function onTile(i) {
+  const t = tiles[i];
+  speakLetter(current[i]);
+  t.classList.remove('speaking'); void t.offsetWidth; t.classList.add('speaking');
+  if (t.dataset.state) return; // already graded — just replay
+  tiles.forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  activeIdx = i;
+  $('gradeLetter').textContent = current[i].toUpperCase();
+  gradeEl.classList.add('show');
+}
+function hideGrade() { gradeEl.classList.remove('show'); }
+
+function grade(correct) {
+  if (activeIdx < 0) return;
+  const l = current[activeIdx], rec = S.letters[l], t = tiles[activeIdx];
+  if (correct) { rec.ok++; rec.box = Math.min(rec.box + 1, BOX_WEIGHT.length - 1); S.okToday++; }
+  else { rec.bad++; rec.box = 0; S.badToday++; }
+  t.classList.remove('active'); t.classList.add(correct ? 'ok' : 'bad'); t.dataset.state = correct ? 'ok' : 'bad';
+  hideGrade();
+  // auto-advance to the next ungraded letter's tile? keep it manual, just hint
+  const left = tiles.filter(x => !x.dataset.state).length;
+  hint.textContent = left ? `Осталось проверить: ${left}` : 'Слово готово — переходите к следующему.';
+  activeIdx = -1;
+  save(); renderFooter();
+}
+
+function next() {
+  if (tiles.some(t => t.dataset.state)) S.wordsToday++;
+  newWord(); renderFooter();
+}
+
+function renderFooter() {
+  $('statWords').textContent = S.wordsToday;
+  const tot = S.okToday + S.badToday;
+  $('statAcc').textContent = tot ? Math.round(S.okToday / tot * 100) + '%' : '—';
+  const weak = ALPHA.filter(l => S.letters[l].box === 0).map(l => l.toUpperCase());
+  $('statWeak').textContent = weak.length ? weak.slice(0, 8).join(' ') + (weak.length > 8 ? '…' : '') : '—';
+}
+
+const BOX_COLORS = ['var(--bad-bg)', '#fbf3e0', 'var(--card)', '#eef6f0', 'var(--ok-bg)'];
+const BOX_NAMES = ['Ошибка', 'Повторить', 'Новая', 'Знаю', 'Уверенно'];
+function renderStats() {
+  $('legend').innerHTML = BOX_NAMES.map((n, i) => `<span><i style="background:${BOX_COLORS[i]};border:1px solid var(--line)"></i>${n}</span>`).join('');
+  $('grid').innerHTML = ALPHA.map(l => {
+    const r = S.letters[l], tot = r.ok + r.bad;
+    const pct = tot ? Math.round(r.ok / tot * 100) + '%' : '·';
+    return `<div class="cell" style="background:${BOX_COLORS[r.box]}" title="Верно ${r.ok}, ошибок ${r.bad}">
+      <span class="l">${l.toUpperCase()}</span><span class="s">${pct}</span></div>`;
+  }).join('');
+}
+function openStats() { renderStats(); $('stats').classList.add('show'); $('scrim').classList.add('show'); }
+function closeStats() { $('stats').classList.remove('show'); $('scrim').classList.remove('show'); }
+
+function bindSeg(id, key, attr) {
+  const seg = $(id);
+  const sync = () => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[attr] === S[key]));
+  seg.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    S[key] = b.dataset[attr]; sync(); save();
+    if (key === 'len') newWord();
+  };
+  sync();
+}
+
+$('yesBtn').onclick = () => grade(true);
+$('noBtn').onclick = () => grade(false);
+$('nextBtn').onclick = next;
+$('statsBtn').onclick = openStats;
+$('closeStats').onclick = closeStats;
+$('scrim').onclick = closeStats;
+$('resetBtn').onclick = () => {
+  if (!confirm('Сбросить всю статистику по буквам?')) return;
+  const { len } = S; S = freshState(); S.len = len; save(); renderStats(); renderFooter(); newWord();
+};
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Enter') { e.preventDefault(); next(); }
+  else if (e.key === '1') grade(true);
+  else if (e.key === '2') grade(false);
+  else if (e.key === 'Escape') closeStats();
+  else if (/^[a-z]$/i.test(e.key)) {
+    // typing a letter "taps" the first ungraded tile with that letter
+    const i = tiles.findIndex((t, k) => current[k] === e.key.toLowerCase() && !t.dataset.state);
+    if (i >= 0) onTile(i);
+  }
+});
+
+bindSeg('lenSeg', 'len', 'len');
+renderFooter();
+newWord();
+</script>
+</body>
+</html>
